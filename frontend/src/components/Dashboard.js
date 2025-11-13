@@ -12,7 +12,7 @@ const Dashboard = () => {
     const fetchUser = async () => {
       try {
         const token = localStorage.getItem("token");
-        const res = await axios.get("https://alzheimeric-webapp.onrender.com//api/auth/user", {
+        const res = await axios.get("https://alzheimeric-webapp.onrender.com/api/auth/user", {
           headers: { "x-auth-token": token },
         });
         setUser(res.data);
@@ -287,7 +287,7 @@ const DoctorDashboard = ({ user }) => {
     const fetchDoctorStats = async () => {
       try {
         const token = localStorage.getItem("token");
-        const response = await axios.get("https://alzheimeric-webapp.onrender.com//api/patientquery", {
+        const response = await axios.get("https://alzheimeric-webapp.onrender.com/api/patientquery", {
           headers: { "x-auth-token": token },
         });
 

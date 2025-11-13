@@ -9,7 +9,7 @@ const PatientQueriesList = () => {
   useEffect(() => {
     const fetchQueries = async () => {
       try {
-        const response = await axios.get("https://alzheimeric-webapp.onrender.com//api/patientquery");
+        const response = await axios.get("https://alzheimeric-webapp.onrender.com/api/patientquery");
         setQueries(response.data.data);
       } catch (err) {
         setError(err.message);

@@ -38,7 +38,7 @@ const PatientQueriesPage = () => {
     const fetchPatientQueries = async () => {
       try {
         const token = localStorage.getItem("token");
-        const queriesRes = await axios.get("https://alzheimeric-webapp.onrender.com//api/patientquery", {
+        const queriesRes = await axios.get("https://alzheimeric-webapp.onrender.com/api/patientquery", {
           headers: { "x-auth-token": token },
         });
         console.log("Fetched patient queries:", queriesRes.data.data);
@@ -69,7 +69,7 @@ const PatientQueriesPage = () => {
     try {
       const token = localStorage.getItem("token");
       await axios.patch(
-        `https://alzheimeric-webapp.onrender.com//api/patientquery/${queryId}/complete`,
+        `https://alzheimeric-webapp.onrender.com/api/patientquery/${queryId}/complete`,
         { isCompleted: !currentStatus },
         { headers: { "x-auth-token": token } }
       );
@@ -401,7 +401,7 @@ const PatientQueriesPage = () => {
                                   <audio 
                                     controls 
                                     className="w-full"
-                                    src={`https://alzheimeric-webapp.onrender.com//api/submit/audio/${a.audioFile}`}
+                                    src={`https://alzheimeric-webapp.onrender.com/api/submit/audio/${a.audioFile}`}
                                   >
                                     Your browser does not support the audio element.
                                   </audio>

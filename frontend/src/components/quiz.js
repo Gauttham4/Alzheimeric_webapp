@@ -87,7 +87,7 @@ const Quiz = () => {
       console.log("Checking patient data for userId:", userId);
 
       try {
-        const response = await axios.get(`https://alzheimeric-webapp.onrender.com//api/patientquery/user/${userId}`);
+        const response = await axios.get(`https://alzheimeric-webapp.onrender.com/api/patientquery/user/${userId}`);
         
         console.log("Patient data response:", response.data);
         
@@ -108,7 +108,7 @@ const Quiz = () => {
         } else {
           console.log("Trying fallback method...");
           try {
-            const fallbackResponse = await axios.get(`https://alzheimeric-webapp.onrender.com//api/patientquery`);
+            const fallbackResponse = await axios.get(`https://alzheimeric-webapp.onrender.com/api/patientquery`);
             const userQuery = fallbackResponse.data.data?.find(q => q.user === userId || q.user?._id === userId);
             
             if (userQuery) {
@@ -223,7 +223,7 @@ const Quiz = () => {
         });
         
         const response = await axios.post(
-          'https://alzheimeric-webapp.onrender.com//api/transcribe',
+          'https://alzheimeric-webapp.onrender.com/api/transcribe',
           formData,
           {
             headers: {
@@ -315,7 +315,7 @@ const Quiz = () => {
     setLoading(true);
 
     try {
-      const response = await axios.post("https://alzheimeric-webapp.onrender.com//api/submit", formData, {
+      const response = await axios.post("https://alzheimeric-webapp.onrender.com/api/submit", formData, {
         headers: {
           "Content-Type": "multipart/form-data",
         },
