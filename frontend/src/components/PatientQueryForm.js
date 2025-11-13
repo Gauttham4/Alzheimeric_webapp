@@ -69,7 +69,7 @@ const PatientQueryForm = () => {
   const onSubmit = async (e) => {
     e.preventDefault();
     try {
-      await axios.post("http://localhost:5000/api/patientquery", formData);
+      await axios.post("https://alzheimeric-webapp.onrender.com//api/patientquery", formData);
       alert("Patient query submitted successfully");
       navigate("/dashboard");
     } catch (err) {

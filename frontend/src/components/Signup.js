@@ -29,7 +29,7 @@ const [formData, setFormData] = useState({
     
     try {
       const res = await axios.post(
-        "http://localhost:5000/api/auth/signup",
+        "https://alzheimeric-webapp.onrender.com//api/auth/signup",
         { name, email, password, role: "patient" }
       );
       localStorage.setItem("token", res.data.token);
