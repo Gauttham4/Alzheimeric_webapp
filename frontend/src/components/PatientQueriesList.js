@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import axios from "axios";
+import api from "../api";
 
 const PatientQueriesList = () => {
   const [queries, setQueries] = useState([]);
@@ -9,7 +9,7 @@ const PatientQueriesList = () => {
   useEffect(() => {
     const fetchQueries = async () => {
       try {
-        const response = await axios.get("https://alzheimeric-webapp.onrender.com/api/patientquery");
+        const response = await api.get("/patientquery");
         setQueries(response.data.data);
       } catch (err) {
         setError(err.message);

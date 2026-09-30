@@ -17,10 +17,11 @@ const doctors = [
 async function seedDoctors() {
   try {
     // Connect to MongoDB
-    await mongoose.connect(process.env.MONGO_URI, { useNewUrlParser: true, useUnifiedTopology: true });
+    await mongoose.connect(process.env.MONGO_URI);
 
     for (const doctor of doctors) {
-      let user = await User.findOne({ email: doctor.email });
+      // Emails are stored lowercased, so doctors log in with e.g. sonu@example.com
+      let user = await User.findOne({ email: doctor.email.toLowerCase() });
       if (!user) {
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(doctor.password, salt);

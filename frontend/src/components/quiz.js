@@ -1,74 +1,25 @@
 import React, { useState, useEffect, useRef } from "react";
-import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { Mic, MicOff, ChevronLeft, ChevronRight, Send, Clock, CheckCircle, AlertCircle } from "lucide-react";
+import api, { getErrorMessage } from "../api";
+import { getSession } from "../session";
+import questions from "../data/questions";
 
 const Quiz = () => {
-  const questions = [
-    {
-      question: "Is it morning or afternoon or evening?\n\nஇது காலை, மதியம் அல்லது மாலைதானா?"
-    },
-    {
-      question: "What day of the week is today?\n\nஇன்று வாரத்தின் எந்த நாளாகும்?"
-    },
-    {
-      question: "What date is it today?\n\nஇன்று என்ன தேதி?"
-    },
-    {
-      question: "Which month is today?\n\nஇன்றைய மாதம் எது?"
-    },
-    {
-      question: "What season of the year is this?\n\nஇது ஆண்டின் எந்த பருவமாகும்?"
-    },
-    {
-      question: "Under which post office does your village come?\n\nஉங்கள் கிராமம் எந்த தபாலகத்தில் உள்ளது?"
-    },
-    {
-      question: "Which district does your village fall under?\n\nஉங்கள் கிராமம் எந்த மாவட்டத்தில் உள்ளது?"
-    },
-    {
-      question: "Which village are you from?\n\nநீங்கள் எந்த கிராமத்தைச் சேர்ந்தவர்?"
-    },
-    {
-      "question": "What is your phone number?\n\nஉங்கள் தொலைபேசி எண் என்ன?"
-    },
-
-    {
-      question: "Which place is this?\n\nஇது எந்த இடம்?"
-    },
-    {
-      question: "I went to Delhi and brought three things - pot, car, and coin. Can you tell me what are the three things I brought from Delhi?\n\nநான் டெல்லி சென்றேன், மூன்று பொருட்களை கொண்டுவந்தேன் - மண் பானை, கார், நாணயம். டெல்லியில் இருந்து நான் எதை எடுத்து வந்தேன் என்று கூற முடியுமா?",
-      images: ["pot.png", "car.png", "coin.jpg"]
-    },
-    {
-      question: "Now can you tell me the names of the days of the week starting from Sunday?\n\nஇப்போது ஞாயிற்றுக்கிழமை முதல் வாரத்தின் நாட்களின் பெயர்களை கூற முடியுமா?"
-    },
-    {
-      question: "Now can you tell me the names of the days backward?\n\nஇப்போது வாரத்தின் நாட்களின் பெயர்களை பின்னோக்கி கூற முடியுமா?"
-    },
-    {
-      question: "What are the names of the three things which I told you that I brought from Delhi?\n\nடெல்லியில் இருந்து நான் எதை எடுத்து வந்தேன் என்று கூறிய மூன்று பொருட்களின் பெயர்கள் என்ன?"
-    },
-    {
-      question: "Can you tell me these objects?\n\nஇந்த பொருட்களை நீங்கள் சொல்ல முடியுமா?",
-      images: ["watch.jpg", "pen.jpg"]
-    },
-    {
-      question: "Now I am going to say something, listen carefully and repeat it exactly as I say: 'Neither this nor that.'\n\nநான் இப்போது ஒரு செய்தியைச் சொல்லப் போகிறேன், கவனமாக கேளுங்கள், நான் சொல்வதைக் கேட்டு அதேபடி துல்லியமாக கூறுங்கள்: 'இது அல்ல, அது அல்ல.'"
-    },  
-  ];
-
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [answers, setAnswers] = useState(questions.map(() => ({ audioBlob: null, transcription: "" })));
   const [isRecording, setIsRecording] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [processing, setProcessing] = useState(false); // transcribing the latest recording
+  const [submitting, setSubmitting] = useState(false);
   const [timer, setTimer] = useState(0);
-  const [hasPatientData, setHasPatientData] = useState(false);
   const [audioPlayback, setAudioPlayback] = useState(null);
   const [showPatientDataModal, setShowPatientDataModal] = useState(false);
   const [checkingData, setCheckingData] = useState(true);
+  const [checkError, setCheckError] = useState("");
+  const [submitError, setSubmitError] = useState("");
 
   const mediaRecorderRef = useRef(null);
+  const streamRef = useRef(null);
   const audioChunksRef = useRef([]);
   const timerRef = useRef(null);
   const navigate = useNavigate();
@@ -76,62 +27,41 @@ const Quiz = () => {
   // Check if patient has filled their details
   useEffect(() => {
     const checkPatientData = async () => {
-      const userId = localStorage.getItem("userId");
-      
-      if (!userId) {
-        console.log("No userId found, redirecting to login");
+      const session = getSession();
+
+      if (!session) {
         navigate("/login");
         return;
       }
 
-      console.log("Checking patient data for userId:", userId);
-
       try {
-        const response = await axios.get(`https://alzheimeric-webapp.onrender.com/api/patientquery/user/${userId}`);
-        
-        console.log("Patient data response:", response.data);
-        
-        if (response.data && response.data.data) {
-          console.log("Patient data found!");
-          setHasPatientData(true);
-          setShowPatientDataModal(false);
-        } else {
-          console.log("No patient data in response");
-          setShowPatientDataModal(true);
-        }
+        const response = await api.get(`/patientquery/user/${session.userId}`);
+
+        // No record yet means the patient still has to fill in the form
+        setShowPatientDataModal(!response.data?.data);
       } catch (error) {
         console.error("Error checking patient data:", error.response?.status, error.response?.data);
-        
-        if (error.response?.status === 404) {
-          console.log("Patient data not found (404), showing modal");
-          setShowPatientDataModal(true);
-        } else {
-          console.log("Trying fallback method...");
-          try {
-            const fallbackResponse = await axios.get(`https://alzheimeric-webapp.onrender.com/api/patientquery`);
-            const userQuery = fallbackResponse.data.data?.find(q => q.user === userId || q.user?._id === userId);
-            
-            if (userQuery) {
-              console.log("Found patient data via fallback");
-              setHasPatientData(true);
-              setShowPatientDataModal(false);
-            } else {
-              console.log("No patient data in fallback");
-              setShowPatientDataModal(true);
-            }
-          } catch (fallbackError) {
-            console.error("Fallback also failed:", fallbackError);
-            setShowPatientDataModal(true);
-          }
-        }
+
+        setCheckError(getErrorMessage(error, "We couldn't verify your details. Please try again."));
       } finally {
         setCheckingData(false);
-        setLoading(false);
       }
     };
 
     checkPatientData();
   }, [navigate]);
+
+  // Release the microphone if the patient leaves the page in the middle of a recording
+  useEffect(() => {
+    return () => {
+      const recorder = mediaRecorderRef.current;
+      if (recorder && recorder.state !== "inactive") {
+        recorder.onstop = null;
+        recorder.stop();
+      }
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
 
   // Timer effect
   useEffect(() => {
@@ -149,7 +79,8 @@ const Quiz = () => {
   const handleStartRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      
+      streamRef.current = stream;
+
       const mimeType = MediaRecorder.isTypeSupported('audio/webm') 
         ? 'audio/webm' 
         : MediaRecorder.isTypeSupported('audio/mp4')
@@ -187,9 +118,14 @@ const Quiz = () => {
   };
 
   const transcribeAudio = async (audioBlob) => {
+    if (audioBlob.size === 0) {
+      alert("No audio was captured. Please try recording again.");
+      return;
+    }
+
     try {
-      setLoading(true);
-      
+      setProcessing(true);
+
       // Create audio URL for playback
       const audioUrl = URL.createObjectURL(audioBlob);
       setAudioPlayback(audioUrl);
@@ -222,16 +158,7 @@ const Quiz = () => {
           audioType: audioBlob.type
         });
         
-        const response = await axios.post(
-          'https://alzheimeric-webapp.onrender.com/api/transcribe',
-          formData,
-          {
-            headers: {
-              'Content-Type': 'multipart/form-data'
-            },
-            timeout: 30000
-          }
-        );
+        const response = await api.post('/transcribe', formData, { timeout: 30000 });
 
         const transcription = response.data.transcript || "";
         console.log("Transcription successful:", transcription);
@@ -260,18 +187,23 @@ const Quiz = () => {
       }
 
       // Auto-advance to next question after successful recording
+      const answeredIndex = currentQuestionIndex;
       setTimeout(() => {
-        if (currentQuestionIndex < questions.length - 1) {
-          setCurrentQuestionIndex((prev) => prev + 1);
-          setAudioPlayback(null);
+        if (answeredIndex < questions.length - 1) {
+          // Only move on if the patient is still on the question they just answered
+          setCurrentQuestionIndex((prev) => {
+            if (prev !== answeredIndex) return prev;
+            setAudioPlayback(null);
+            return prev + 1;
+          });
         }
       }, 1000); // Small delay to show completion
-      
+
     } catch (error) {
       console.error("Error processing audio:", error);
       alert("Error processing audio. Please try recording again.");
     } finally {
-      setLoading(false);
+      setProcessing(false);
     }
   };
 
@@ -298,8 +230,6 @@ const Quiz = () => {
     }
 
     const formData = new FormData();
-    const userId = localStorage.getItem("userId");
-    formData.append("userId", userId);
 
     answers.forEach((answer, index) => {
       if (answer.audioBlob) {
@@ -312,23 +242,18 @@ const Quiz = () => {
       }
     });
 
-    setLoading(true);
+    setSubmitting(true);
+    setSubmitError("");
 
     try {
-      const response = await axios.post("https://alzheimeric-webapp.onrender.com/api/submit", formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      });
+      // Transcribing every answer on the server can take a while
+      await api.post("/submit", formData, { timeout: 600000 });
 
-      console.log("Quiz submitted:", response.data);
-      alert("Quiz successfully submitted!");
-      navigate("/dashboard");
+      navigate("/dashboard", { state: { notice: "Quiz successfully submitted! A doctor will review your responses." } });
     } catch (error) {
-      console.error("Error submitting quiz", error);
-      alert("There was an error submitting the quiz. Please try again.");
-    } finally {
-      setLoading(false);
+      console.error("Error submitting quiz", error.response?.data || error.message);
+      setSubmitError(getErrorMessage(error, "There was an error submitting the quiz. Please try again."));
+      setSubmitting(false);
     }
   };
 
@@ -376,12 +301,43 @@ const Quiz = () => {
     );
   }
 
-  if (checkingData || (loading && !isRecording)) {
+  if (checkError) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-8 text-center">
+          <AlertCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
+          <h2 className="text-2xl font-bold text-gray-900 mb-3">Something went wrong</h2>
+          <p className="text-gray-600 mb-6">{checkError}</p>
+          <div className="flex gap-3">
+            <button
+              onClick={() => window.location.reload()}
+              className="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-6 py-3 rounded-lg font-semibold hover:from-blue-700 hover:to-indigo-700 transition-all shadow-md"
+            >
+              Try Again
+            </button>
+            <button
+              onClick={() => navigate("/dashboard")}
+              className="flex-1 bg-gray-200 text-gray-700 px-6 py-3 rounded-lg font-semibold hover:bg-gray-300 transition-all"
+            >
+              Go Back
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (checkingData || submitting) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
         <div className="text-center">
           <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-lg text-gray-600">Verifying patient information...</p>
+          <p className="text-lg text-gray-600">
+            {submitting ? "Submitting your quiz..." : "Verifying patient information..."}
+          </p>
+          {submitting && (
+            <p className="text-sm text-gray-500 mt-2">This can take a minute. Please keep this page open.</p>
+          )}
         </div>
       </div>
     );
@@ -396,6 +352,14 @@ const Quiz = () => {
             <span className="text-sm font-medium text-gray-700">
               Question {currentQuestionIndex + 1} of {questions.length}
             </span>
+            <button
+              onClick={() => navigate("/dashboard")}
+              disabled={isRecording}
+              className="flex items-center gap-1 text-sm font-medium text-gray-600 hover:text-blue-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Back to dashboard
+            </button>
           </div>
           <div className="w-full bg-gray-200 rounded-full h-2.5">
             <div 
@@ -407,7 +371,7 @@ const Quiz = () => {
 
         {/* Main Card */}
         <div className="bg-white rounded-2xl shadow-2xl overflow-hidden">
-          {loading && isRecording ? (
+          {processing ? (
             <div className="p-12 text-center">
               <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600 mx-auto mb-4"></div>
               <p className="text-xl text-gray-700 font-medium">
@@ -446,8 +410,8 @@ const Quiz = () => {
                       {questions[currentQuestionIndex].images.map((image, idx) => (
                         <div key={idx} className="relative group">
                           <img
-                            src={`${image}`}
-                            alt={`Question ${currentQuestionIndex + 1} Image ${idx + 1}`}
+                            src={`${process.env.PUBLIC_URL}/${image}`}
+                            alt={`Question ${currentQuestionIndex + 1} object ${idx + 1}`}
                             className="w-full h-48 object-cover rounded-xl shadow-lg group-hover:shadow-xl transition-shadow"
                           />
                         </div>
@@ -471,11 +435,11 @@ const Quiz = () => {
                       </div>
                     ) : (
                       <p className="text-gray-600 text-sm">
-                        {isQuestionAnswered ? "Response recorded - will auto-advance" : "Click to record your answer"}
+                        {isQuestionAnswered ? "Response recorded. Record again to replace it." : "Click to record your answer"}
                       </p>
                     )}
 
-                    <div className="flex gap-4">
+                    <div className="flex flex-wrap justify-center gap-4">
                       <button
                         onClick={handleStartRecording}
                         disabled={isRecording}
@@ -523,13 +487,20 @@ const Quiz = () => {
                   </div>
                 </div>
 
-                {/* Navigation */}
+                {submitError && (
+                  <div role="alert" className="mb-6 flex items-center gap-2 text-red-700 bg-red-50 border border-red-200 px-4 py-3 rounded-lg">
+                    <AlertCircle className="h-5 w-5 flex-shrink-0" />
+                    <p className="text-sm font-medium">{submitError}</p>
+                  </div>
+                )}
+
+                {/* Navigation (locked while recording so the answer stays with its question) */}
                 <div className="flex justify-between items-center">
                   <button
                     onClick={handlePreviousQuestion}
-                    disabled={currentQuestionIndex === 0}
+                    disabled={currentQuestionIndex === 0 || isRecording}
                     className={`flex items-center gap-2 px-6 py-3 rounded-xl font-semibold transition-all ${
-                      currentQuestionIndex === 0
+                      currentQuestionIndex === 0 || isRecording
                         ? "bg-gray-200 text-gray-400 cursor-not-allowed"
                         : "bg-gray-600 text-white hover:bg-gray-700 shadow-md hover:shadow-lg"
                     }`}
@@ -541,7 +512,8 @@ const Quiz = () => {
                   {currentQuestionIndex === questions.length - 1 ? (
                     <button
                       onClick={handleSubmitQuiz}
-                      className="flex items-center gap-2 px-8 py-3 rounded-xl font-semibold bg-gradient-to-r from-purple-600 to-indigo-600 text-white hover:from-purple-700 hover:to-indigo-700 shadow-lg hover:shadow-xl transition-all transform hover:scale-105"
+                      disabled={isRecording}
+                      className="flex items-center gap-2 px-8 py-3 rounded-xl font-semibold bg-gradient-to-r from-purple-600 to-indigo-600 text-white hover:from-purple-700 hover:to-indigo-700 shadow-lg hover:shadow-xl transition-all transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
                     >
                       <Send className="h-5 w-5" />
                       Submit Quiz
@@ -549,7 +521,8 @@ const Quiz = () => {
                   ) : (
                     <button
                       onClick={handleNextQuestion}
-                      className="flex items-center gap-2 px-6 py-3 rounded-xl font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-md hover:shadow-lg transition-all"
+                      disabled={isRecording}
+                      className="flex items-center gap-2 px-6 py-3 rounded-xl font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       Next
                       <ChevronRight className="h-5 w-5" />

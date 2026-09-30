@@ -5,6 +5,7 @@ const multer = require('multer');
 const FormData = require('form-data');
 const fs = require('fs');
 const path = require('path');
+const auth = require('../middleware/auth');
 
 // Configure multer for audio uploads
 const storage = multer.diskStorage({
@@ -26,7 +27,7 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
 });
 
-router.post('/', upload.single('audio'), async (req, res) => {
+router.post('/', auth, upload.single('audio'), async (req, res) => {
   let tempFilePath = null;
  
   try {
@@ -107,7 +108,8 @@ router.post('/', upload.single('audio'), async (req, res) => {
       }
     }
 
-    res.status(error.response?.status || 500).json({
+    // 502 rather than the upstream status: a 401 from the speech API must not look like an expired login
+    res.status(error.response ? 502 : 500).json({
       error: 'Transcription failed',
       details: error.response?.data || error.message
     });

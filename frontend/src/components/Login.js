@@ -1,251 +1,154 @@
-import React, { useState } from "react";
-import axios from "axios";
-import { useNavigate } from "react-router-dom";
-import { Mail, Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Lock, Mail, Mic, ShieldCheck, Stethoscope } from "lucide-react";
+import api, { getErrorMessage } from "../api";
+import { getSession, saveSession } from "../session";
+import AuthLayout, {
+  AuthAlert,
+  AuthField,
+  AuthSubmit,
+  EMAIL_PATTERN,
+  PasswordField,
+  useSlowRequest
+} from "./AuthLayout";
+
+const highlights = [
+  {
+    icon: ShieldCheck,
+    title: "Private account",
+    text: "Your records are visible only to you and the doctors on the platform"
+  },
+  {
+    icon: Mic,
+    title: "Voice-based assessment",
+    text: "Answer 16 short questions by speaking, in English or Tamil"
+  },
+  {
+    icon: Stethoscope,
+    title: "Doctor review",
+    text: "Doctors go through your responses in their portal"
+  }
+];
+
+const validate = ({ email, password }) => {
+  const errors = {};
+  if (!email.trim()) {
+    errors.email = "Enter your email address";
+  } else if (!EMAIL_PATTERN.test(email.trim())) {
+    errors.email = "Enter a valid email address";
+  }
+  if (!password) {
+    errors.password = "Enter your password";
+  }
+  return errors;
+};
 
 const Login = () => {
   const [formData, setFormData] = useState({ email: "", password: "" });
+  const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
+  const isSlow = useSlowRequest(isLoading);
   const navigate = useNavigate();
+  const location = useLocation();
 
   const { email, password } = formData;
+  const redirectTo = location.state?.from?.pathname || "/dashboard";
+
+  // Wake the backend while the user is typing so the sign in itself is quick
+  useEffect(() => {
+    api.get("/health").catch(() => {});
+  }, []);
+
+  if (getSession()) {
+    return <Navigate to={redirectTo} replace />;
+  }
 
   const onChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setFormData({ ...formData, [name]: value });
+    setFieldErrors({ ...fieldErrors, [name]: "" });
     setError(""); // Clear error when user types
   };
 
   const onSubmit = async (e) => {
     e.preventDefault();
+
+    const errors = validate(formData);
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
     setIsLoading(true);
     setError("");
-    
+
     try {
-      const res = await axios.post("https://alzheimeric-webapp.onrender.com/api/auth/login", formData);
-      localStorage.setItem("token", res.data.token);
-      localStorage.setItem("userId", res.data.userId);
-      
-      setTimeout(() => {
-        navigate("/dashboard");
-      }, 300);
+      const res = await api.post("/auth/login", { email: email.trim(), password }, { timeout: 90000 });
+      saveSession(res.data);
+      navigate(redirectTo, { replace: true });
     } catch (err) {
-      setError(err.response?.data?.msg || "Invalid credentials. Please try again.");
-      console.error(err.response?.data);
-    } finally {
+      setError(getErrorMessage(err, "Sign in failed. Please try again."));
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 relative overflow-hidden">
-      {/* Animated Background */}
-      <div className="absolute inset-0 overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-blue-200 rounded-full opacity-20 blur-3xl animate-pulse"></div>
-        <div className="absolute bottom-0 left-0 w-96 h-96 bg-indigo-200 rounded-full opacity-20 blur-3xl" style={{ animation: 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite' }}></div>
-      </div>
+    <AuthLayout
+      title="Welcome back"
+      subtitle="Sign in to continue to your portal"
+      panelTitle="Early detection starts with a simple check-in"
+      panelText="Sign in to complete your assessment, update your details, or review your patients."
+      highlights={highlights}
+      footer={
+        <>
+          Don't have an account?{" "}
+          <Link to="/signup" className="font-semibold text-blue-600 hover:text-blue-700 hover:underline">
+            Create one now
+          </Link>
+        </>
+      }
+    >
+      {location.state?.expired && !error && (
+        <AuthAlert type="info">Your session has expired. Please sign in again.</AuthAlert>
+      )}
+      {error && <AuthAlert>{error}</AuthAlert>}
+      {isSlow && (
+        <AuthAlert type="info">
+          The server is waking up. The first request can take up to a minute, please keep this page open.
+        </AuthAlert>
+      )}
 
-      {/* Left Side - Branding */}
-      <div className="hidden lg:flex lg:w-1/2 relative items-center justify-center p-12">
-        <div className="max-w-lg z-10">
-          <div className="flex items-center gap-3 mb-8">
-            <div className="w-14 h-14 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-2xl flex items-center justify-center shadow-xl">
-              <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-              </svg>
-            </div>
-            <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-              AlzPredict
-            </h1>
-          </div>
-          
-          <h2 className="text-4xl font-bold text-gray-900 mb-4">
-            Welcome Back
-          </h2>
-          <p className="text-lg text-gray-600 mb-8">
-            Sign in to access your medical portal and continue your journey towards better health monitoring.
-          </p>
+      <form onSubmit={onSubmit} noValidate className="space-y-5">
+        <AuthField
+          id="email"
+          label="Email address"
+          icon={Mail}
+          type="email"
+          value={email}
+          onChange={onChange}
+          error={fieldErrors.email}
+          placeholder="you@example.com"
+          autoComplete="email"
+          autoFocus
+        />
 
-          <div className="space-y-4">
-            <div className="flex items-center gap-3 bg-white/80 backdrop-blur-sm rounded-xl p-4 shadow-md">
-              <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
-                <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                </svg>
-              </div>
-              <div>
-                <p className="font-semibold text-gray-900">Secure Access</p>
-                <p className="text-sm text-gray-600">Your data is encrypted and protected</p>
-              </div>
-            </div>
-            
-            <div className="flex items-center gap-3 bg-white/80 backdrop-blur-sm rounded-xl p-4 shadow-md">
-              <div className="w-10 h-10 bg-teal-100 rounded-lg flex items-center justify-center">
-                <svg className="w-5 h-5 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
-              </div>
-              <div>
-                <p className="font-semibold text-gray-900">Fast & Reliable</p>
-                <p className="text-sm text-gray-600">Quick access to your medical records</p>
-              </div>
-            </div>
-          </div>
+        <PasswordField
+          id="password"
+          label="Password"
+          icon={Lock}
+          value={password}
+          onChange={onChange}
+          error={fieldErrors.password}
+          placeholder="Enter your password"
+          autoComplete="current-password"
+        />
+
+        <div className="pt-1">
+          <AuthSubmit isLoading={isLoading} loadingText="Signing in...">
+            Sign In
+          </AuthSubmit>
         </div>
-      </div>
-
-      {/* Right Side - Login Form */}
-      <div className="flex-1 flex items-center justify-center p-8 relative z-10 slide-in-right">
-        <div className="w-full max-w-md">
-          <div className="bg-white/90 backdrop-blur-xl rounded-3xl shadow-2xl border border-gray-200/50 overflow-hidden">
-            {/* Header */}
-            <div className="bg-gradient-to-r from-blue-600 to-indigo-600 p-8 text-center">
-              <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
-                <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
-                </svg>
-              </div>
-              <h2 className="text-3xl font-bold text-white mb-2">Sign In</h2>
-              <p className="text-blue-100">Access your medical portal</p>
-            </div>
-
-            {/* Form */}
-            <div className="p-8">
-              {error && (
-                <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-500 rounded-r-lg animate-shake">
-                  <div className="flex items-start gap-3">
-                    <svg className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <p className="text-sm text-red-700 font-medium">{error}</p>
-                  </div>
-                </div>
-              )}
-
-              <form onSubmit={onSubmit} className="space-y-6">
-                {/* Email Field */}
-                <div className="space-y-2">
-                  <label htmlFor="email" className="block text-sm font-semibold text-gray-700">
-                    Email Address
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                      <Mail className="h-5 w-5 text-gray-400" />
-                    </div>
-                    <input
-                      id="email"
-                      name="email"
-                      type="email"
-                      value={email}
-                      onChange={onChange}
-                      required
-                      className="w-full pl-12 pr-4 py-3.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400"
-                      placeholder="your@email.com"
-                    />
-                  </div>
-                </div>
-
-                {/* Password Field */}
-                <div className="space-y-2">
-                  <label htmlFor="password" className="block text-sm font-semibold text-gray-700">
-                    Password
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                      <Lock className="h-5 w-5 text-gray-400" />
-                    </div>
-                    <input
-                      id="password"
-                      name="password"
-                      type={showPassword ? "text" : "password"}
-                      value={password}
-                      onChange={onChange}
-                      required
-                      className="w-full pl-12 pr-12 py-3.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400"
-                      placeholder="••••••••"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600"
-                    >
-                      {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Submit Button */}
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-4 rounded-xl font-semibold shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all duration-200 disabled:opacity-70 disabled:cursor-not-allowed disabled:transform-none flex items-center justify-center gap-2 group"
-                >
-                  {isLoading ? (
-                    <>
-                      <svg className="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                      </svg>
-                      <span>Signing in...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Sign In</span>
-                      <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-                    </>
-                  )}
-                </button>
-              </form>
-
-              {/* Footer */}
-              <div className="mt-8 text-center">
-                <p className="text-sm text-gray-600">
-                  Don't have an account?{' '}
-                  <a 
-                    href="/signup" 
-                    className="text-blue-600 hover:text-blue-700 font-semibold hover:underline transition-colors"
-                  >
-                    Create one now
-                  </a>
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <p className="text-center text-xs text-gray-500 mt-6">
-            Protected by enterprise-grade security
-          </p>
-        </div>
-      </div>
-
-      <style>{`
-        @keyframes slideInRight {
-          from {
-            opacity: 0;
-            transform: translateX(100px);
-          }
-          to {
-            opacity: 1;
-            transform: translateX(0);
-          }
-        }
-
-        @keyframes shake {
-          0%, 100% { transform: translateX(0); }
-          25% { transform: translateX(-10px); }
-          75% { transform: translateX(10px); }
-        }
-
-        .slide-in-right {
-          animation: slideInRight 0.6s ease-out;
-        }
-
-        .animate-shake {
-          animation: shake 0.4s ease-in-out;
-        }
-      `}</style>
-    </div>
+      </form>
+    </AuthLayout>
   );
 };
 

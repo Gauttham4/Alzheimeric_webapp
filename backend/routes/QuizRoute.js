@@ -1,5 +1,6 @@
 require('dotenv').config();
 const express = require('express');
+const mongoose = require('mongoose');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
@@ -8,8 +9,11 @@ const FormData = require('form-data');
 const Quiz = require('../models/Quiz');
 const User = require('../models/User');
 const PatientQuery = require("../models/PatientQuerry");
+const auth = require('../middleware/auth');
 
 const router = express.Router();
+
+const TOTAL_QUESTIONS = 16;
 
 // Configure multer for file uploads
 const storage = multer.diskStorage({
@@ -60,7 +64,6 @@ async function transcribeWithSarvam(audioFilePath) {
     });
 
     const API_KEY = process.env.SARVAM_API_KEY || 'sk_27l1mv6q_cf5E23qCsAA0bqUSspywYYek';
-    console.log('Using API Key:', API_KEY.substring(0, 10) + '...');
     console.log('Calling Sarvam API: https://api.sarvam.ai/speech-to-text-translate');
 
     const response = await axios.post(
@@ -130,17 +133,14 @@ async function transcribeWithSarvam(audioFilePath) {
 }
 
 // POST API for submitting the quiz
-router.post('/', upload.any(), async (req, res) => {
+router.post('/', auth, upload.any(), async (req, res) => {
   console.log('\n\n========================================');
   console.log('NEW QUIZ SUBMISSION RECEIVED');
   console.log('========================================');
   
   try {
-    const { userId } = req.body;
-    
-    if (!userId) {
-      return res.status(400).json({ error: 'User ID is required' });
-    }
+    // The quiz always belongs to the logged-in user
+    const userId = req.user.id;
 
     console.log('User ID:', userId);
     console.log('Number of files uploaded:', req.files?.length || 0);
@@ -157,7 +157,14 @@ router.post('/', upload.any(), async (req, res) => {
       });
     }
 
-    const answers = [];
+    // Every question gets a slot, so skipped questions are stored as empty answers
+    const answers = Array.from({ length: TOTAL_QUESTIONS }, () => ({
+      answer: "",
+      audioFile: null,
+      convertedText: "",
+      language: "unknown",
+      processingError: null
+    }));
     const convertedTexts = [];
     let processedCount = 0;
     let successCount = 0;
@@ -165,7 +172,10 @@ router.post('/', upload.any(), async (req, res) => {
     // Process each question's audio file
     for (const key in req.body) {
       if (key.startsWith('answer_question_')) {
-        const questionIndex = key.match(/question_(\d+)/)[1];
+        const questionIndex = parseInt(key.match(/question_(\d+)/)[1], 10);
+        if (questionIndex < 1 || questionIndex > TOTAL_QUESTIONS) {
+          continue;
+        }
         const audioFile = req.files.find(
           (file) => file.fieldname === `audioFile_question_${questionIndex}`
         );
@@ -212,7 +222,7 @@ router.post('/', upload.any(), async (req, res) => {
           }
 
           convertedTexts.push({
-            questionIndex: parseInt(questionIndex),
+            questionIndex,
             text: convertedText,
             detectedLanguage: detectedLanguage,
             error: processingError
@@ -255,12 +265,14 @@ router.post('/', upload.any(), async (req, res) => {
         createdAt: Date.now()
       });
       await quiz.save();
-
-      if (!patientQuery.quizAnswers.includes(quiz._id)) {
-        patientQuery.quizAnswers.push(quiz._id);
-        await patientQuery.save();
-      }
     }
+
+    // Link the quiz to the patient record so doctors can see it
+    if (!patientQuery.quizAnswers.some((id) => id.equals(quiz._id))) {
+      patientQuery.quizAnswers.push(quiz._id);
+    }
+    patientQuery.status = 'quiz_completed';
+    await patientQuery.save();
 
     console.log('Quiz saved successfully:', quiz._id);
     console.log('Answers in DB:', quiz.answers.length);
@@ -292,10 +304,19 @@ router.post('/', upload.any(), async (req, res) => {
 });
 
 // GET API to retrieve quiz results
-router.get('/:userId', async (req, res) => {
+router.get('/:userId', auth, async (req, res) => {
   try {
     const { userId } = req.params;
-    const quiz = await Quiz.findOne({ user: userId }).populate('user');
+
+    if (!mongoose.isValidObjectId(userId)) {
+      return res.status(400).json({ error: 'Invalid user ID' });
+    }
+
+    if (req.user.role !== 'doctor' && req.user.id !== userId) {
+      return res.status(403).json({ error: 'You do not have access to this quiz' });
+    }
+
+    const quiz = await Quiz.findOne({ user: userId }).populate('user', 'name email');
     
     if (!quiz) {
       return res.status(404).json({ error: 'Quiz not found for this user' });
@@ -317,7 +338,8 @@ router.get('/:userId', async (req, res) => {
 // GET API to retrieve audio file
 router.get('/audio/:filename', (req, res) => {
   try {
-    const { filename } = req.params;
+    // basename() keeps requests like "../.env" from escaping the uploads folder
+    const filename = path.basename(req.params.filename);
     const filePath = path.join(__dirname, '..', 'uploads', filename);
 
     if (!fs.existsSync(filePath)) {

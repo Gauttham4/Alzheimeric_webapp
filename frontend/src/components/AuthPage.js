@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import GoogleTranslate from "./GoogleTranslate";
 
 const AuthPage = () => {
   const navigate = useNavigate();
@@ -8,61 +9,6 @@ const AuthPage = () => {
   const messageRef = useRef(null);
   const [confirmationMessage, setConfirmationMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // Initialize Google Translate
-  useEffect(() => {
-    // Check if script already exists
-    const existingScript = document.querySelector('script[src*="translate.google.com"]');
-    if (existingScript) {
-      return;
-    }
-
-    // Initialize Google Translate function
-    window.googleTranslateElementInit = () => {
-      try {
-        if (window.google && window.google.translate) {
-          new window.google.translate.TranslateElement(
-            {
-              pageLanguage: 'en',
-              includedLanguages: 'en,hi,ta,te,kn,ml,bn,gu,mr,pa,ur,es,fr,de,zh-CN,ja,ko,ar',
-              layout: window.google.translate.TranslateElement.InlineLayout.SIMPLE,
-              autoDisplay: false
-            },
-            'google_translate_element'
-          );
-        }
-      } catch (error) {
-        console.log('Google Translate initialization skipped');
-      }
-    };
-
-    // Add Google Translate script with error handling
-    const addScript = document.createElement('script');
-    addScript.setAttribute(
-      'src',
-      'https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit'
-    );
-    addScript.async = true;
-    addScript.onerror = () => {
-      console.log('Google Translate script failed to load');
-    };
-    
-    document.body.appendChild(addScript);
-
-    return () => {
-      // Cleanup
-      try {
-        const scripts = document.querySelectorAll('script[src*="translate.google.com"]');
-        scripts.forEach(script => script.remove());
-        delete window.googleTranslateElementInit;
-        if (window.google && window.google.translate) {
-          delete window.google.translate;
-        }
-      } catch (error) {
-        // Ignore cleanup errors
-      }
-    };
-  }, []);
 
   const handleLoginClick = () => {
     navigate("/login");
@@ -159,50 +105,43 @@ const AuthPage = () => {
               </div>
             </div>
 
-            <nav className="hidden md:flex items-center gap-2">
+            {/* Login and Sign Up stay visible on small screens; the section links and translate widget need more room */}
+            <nav className="flex items-center gap-1 sm:gap-2">
               <button
                 onClick={handleAboutClick}
-                className="px-4 py-2 text-sm font-medium text-gray-700 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all duration-200"
+                className="hidden md:block px-4 py-2 text-sm font-medium text-gray-700 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all duration-200"
               >
                 About
               </button>
               <button
                 onClick={handleLearnMoreClick}
-                className="px-4 py-2 text-sm font-medium text-gray-700 hover:text-teal-600 hover:bg-teal-50 rounded-xl transition-all duration-200"
+                className="hidden md:block px-4 py-2 text-sm font-medium text-gray-700 hover:text-teal-600 hover:bg-teal-50 rounded-xl transition-all duration-200"
               >
                 Learn More
               </button>
               <button
                 onClick={handleContactClick}
-                className="px-4 py-2 text-sm font-medium text-gray-700 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition-all duration-200"
+                className="hidden md:block px-4 py-2 text-sm font-medium text-gray-700 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition-all duration-200"
               >
                 Contact
               </button>
-              <div className="w-px h-8 bg-gray-200 mx-2"></div>
-              
-              {/* Google Translate Widget with Globe Icon */}
-              <div className="relative group">
-                <button className="px-3 py-2 text-gray-700 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all duration-200 flex items-center gap-2">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />
-                  </svg>
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                  </svg>
-                </button>
-                <div id="google_translate_element" className="hidden-translate"></div>
+              <div className="hidden md:block w-px h-8 bg-gray-200 mx-2"></div>
+
+              {/* Google Translate Widget */}
+              <div className="hidden md:block">
+                <GoogleTranslate />
               </div>
-              
-              <div className="w-px h-8 bg-gray-200 mx-2"></div>
+
+              <div className="hidden md:block w-px h-8 bg-gray-200 mx-2"></div>
               <button
                 onClick={handleLoginClick}
-                className="px-5 py-2.5 text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-all duration-200"
+                className="px-3 sm:px-5 py-2.5 text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-all duration-200"
               >
                 Login
               </button>
               <button
                 onClick={handleSignupClick}
-                className="px-5 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-indigo-600 rounded-xl shadow-md hover:shadow-lg transform hover:-translate-y-0.5 transition-all duration-200"
+                className="px-4 sm:px-5 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-indigo-600 rounded-xl shadow-md hover:shadow-lg transform hover:-translate-y-0.5 transition-all duration-200 whitespace-nowrap"
               >
                 Sign Up
               </button>
@@ -577,67 +516,6 @@ const AuthPage = () => {
           </div>
         </div>
       </footer>
-
-      <style>{`
-        @keyframes fadeIn {
-          from {
-            opacity: 0;
-            transform: translateY(-10px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-        .animate-fadeIn {
-          animation: fadeIn 0.3s ease-out;
-        }
-        
-        /* Google Translate Styling */
-        #google_translate_element {
-          display: inline-block;
-        }
-        
-        .goog-te-banner-frame.skiptranslate {
-          display: none !important;
-        }
-        
-        body {
-          top: 0px !important;
-        }
-        
-        .goog-te-gadget {
-          font-family: inherit !important;
-          font-size: 0 !important;
-        }
-        
-        .goog-te-gadget-simple {
-          background-color: transparent !important;
-          border: none !important;
-          padding: 8px 12px !important;
-          border-radius: 12px !important;
-          font-size: 14px !important;
-          font-weight: 500 !important;
-          color: #374151 !important;
-          transition: all 0.2s !important;
-        }
-        
-        .goog-te-gadget-simple:hover {
-          background-color: #F3F4F6 !important;
-        }
-        
-        .goog-te-gadget-icon {
-          display: none !important;
-        }
-        
-        .goog-te-menu-value span {
-          color: #374151 !important;
-        }
-        
-        .goog-te-menu-value span:first-child {
-          display: none;
-        }
-      `}</style>
     </div>
   );
 };

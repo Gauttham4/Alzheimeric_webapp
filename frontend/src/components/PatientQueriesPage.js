@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import api, { API_URL, getErrorMessage } from "../api";
+import questions from "../data/questions";
 import { 
   ArrowLeft, 
   Users, 
@@ -32,19 +33,17 @@ const PatientQueriesPage = () => {
   const [selectedQuery, setSelectedQuery] = useState(null);
   const [statusFilter, setStatusFilter] = useState("all"); // all, completed, pending
   const [showFilters, setShowFilters] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const navigate = useNavigate();
 
   useEffect(() => {
     const fetchPatientQueries = async () => {
       try {
-        const token = localStorage.getItem("token");
-        const queriesRes = await axios.get("https://alzheimeric-webapp.onrender.com/api/patientquery", {
-          headers: { "x-auth-token": token },
-        });
-        console.log("Fetched patient queries:", queriesRes.data.data);
-        setPatientQueries(queriesRes.data.data);
+        const queriesRes = await api.get("/patientquery");
+        setPatientQueries(queriesRes.data.data || []);
       } catch (err) {
         console.error(err.response?.data || err.message);
+        setLoadError(getErrorMessage(err, "We couldn't load the patient records."));
       } finally {
         setLoading(false);
       }
@@ -57,7 +56,6 @@ const PatientQueriesPage = () => {
   };
 
   const handleViewResponses = (query) => {
-    console.log("Selected query:", query);
     setSelectedQuery(query);
   };
 
@@ -67,13 +65,8 @@ const PatientQueriesPage = () => {
 
   const handleToggleComplete = async (queryId, currentStatus) => {
     try {
-      const token = localStorage.getItem("token");
-      await axios.patch(
-        `https://alzheimeric-webapp.onrender.com/api/patientquery/${queryId}/complete`,
-        { isCompleted: !currentStatus },
-        { headers: { "x-auth-token": token } }
-      );
-      
+      await api.patch(`/patientquery/${queryId}/complete`, { isCompleted: !currentStatus });
+
       // Update local state
       setPatientQueries(patientQueries.map(q => 
         q._id === queryId ? { ...q, isCompleted: !currentStatus } : q
@@ -84,8 +77,8 @@ const PatientQueriesPage = () => {
         setSelectedQuery({ ...selectedQuery, isCompleted: !currentStatus });
       }
     } catch (err) {
-      console.error("Error updating completion status:", err);
-      alert("Failed to update completion status");
+      console.error("Error updating completion status:", err.response?.data || err.message);
+      alert(getErrorMessage(err, "Failed to update completion status"));
     }
   };
 
@@ -238,7 +231,19 @@ const PatientQueriesPage = () => {
         </div>
 
         {/* Patients Table */}
-        {filteredQueries.length === 0 ? (
+        {loadError ? (
+          <div className="bg-white rounded-xl shadow-md p-12 text-center">
+            <AlertCircle className="w-16 h-16 text-red-400 mx-auto mb-4" />
+            <p className="text-xl text-gray-600">Patient records unavailable</p>
+            <p className="text-gray-400 mt-2">{loadError}</p>
+            <button
+              onClick={() => window.location.reload()}
+              className="mt-6 px-6 py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium shadow-md"
+            >
+              Try Again
+            </button>
+          </div>
+        ) : filteredQueries.length === 0 ? (
           <div className="bg-white rounded-xl shadow-md p-12 text-center">
             <Users className="w-16 h-16 text-gray-300 mx-auto mb-4" />
             <p className="text-xl text-gray-600">No patient records found</p>
@@ -306,26 +311,6 @@ const PatientQueriesPage = () => {
                 selectedQuery.quizAnswers.map((answer, answerIndex) => (
                   <div key={answerIndex} className="space-y-4">
                     {answer.answers && answer.answers.map((a, idx) => {
-                      // Get the question from the questions array
-                      const questions = [
-                        { question: "Is it morning or afternoon or evening?\n\nஇது காலை, மதியம் அல்லது மாலைதானா?" },
-                        { question: "What day of the week is today?\n\nஇன்று வாரத்தின் எந்த நாளாகும்?" },
-                        { question: "What date is it today?\n\nஇன்று என்ன தேதி?" },
-                        { question: "Which month is today?\n\nஇன்றைய மாதம் எது?" },
-                        { question: "What season of the year is this?\n\nஇது ஆண்டின் எந்த பருவமாகும்?" },
-                        { question: "Under which post office does your village come?\n\nஉங்கள் கிராமம் எந்த தபாலகத்தில் உள்ளது?" },
-                        { question: "Which district does your village fall under?\n\nஉங்கள் கிராமம் எந்த மாவட்டத்தில் உள்ளது?" },
-                        { question: "Which village are you from?\n\nநீங்கள் எந்த கிராமத்தைச் சேர்ந்தவர்?" },
-                        { question: "Which block (if the village has only blocks) OR which numbered area is this?\n\nஎந்த தொகுதி (கிராமத்தில் தொகுதிகள் மட்டுமே இருந்தால்) அல்லது எந்த எண் பகுதி இது?" },
-                        { question: "Which place is this?\n\nஇது எந்த இடம்?" },
-                        { question: "I went to Delhi and brought three things - pot, car, and coin. Can you tell me what are the three things I brought from Delhi?\n\nநான் டெல்லி சென்றேன், மூன்று பொருட்களை கொண்டுவந்தேன் - மண் பானை, கார், நாணயம். டெல்லியில் இருந்து நான் எதை எடுத்து வந்தேன் என்று கூற முடியுமா?", images: ["pot.png", "car.png", "coin.jpg"] },
-                        { question: "Now can you tell me the names of the days of the week starting from Sunday?\n\nஇப்போது ஞாயிற்றுக்கிழமை முதல் வாரத்தின் நாட்களின் பெயர்களை கூற முடியுமா?" },
-                        { question: "Now can you tell me the names of the days backward?\n\nஇப்போது வாரத்தின் நாட்களின் பெயர்களை பின்னோக்கி கூற முடியுமா?" },
-                        { question: "What are the names of the three things which I told you that I brought from Delhi?\n\nடெல்லியில் இருந்து நான் எதை எடுத்து வந்தேன் என்று கூறிய மூன்று பொருட்களின் பெயர்கள் என்ன?" },
-                        { question: "Can you tell me these objects?\n\nஇந்த பொருட்களை நீங்கள் சொல்ல முடியுமா?", images: ["watch.jpg", "pen.jpg"] },
-                        { question: "Now I am going to say something, listen carefully and repeat it exactly as I say: 'Neither this nor that.'\n\nநான் இப்போது ஒரு செய்தியைச் சொல்லப் போகிறேன், கவனமாக கேளுங்கள், நான் சொல்வதைக் கேட்டு அதேபடி துல்லியமாக கூறுங்கள்: 'இது அல்ல, அது அல்ல.'" }
-                      ];
-                      
                       const currentQuestion = questions[idx];
                       
                       return (
@@ -378,7 +363,7 @@ const PatientQueriesPage = () => {
                                       <div key={imgIdx} className="relative">
                                         <img
                                           src={`/${image}`}
-                                          alt={`Question ${idx + 1} Image ${imgIdx + 1}`}
+                                          alt={`Question ${idx + 1} object ${imgIdx + 1}`}
                                           className="w-full h-24 object-cover rounded-lg border border-gray-200"
                                         />
                                       </div>
@@ -401,7 +386,7 @@ const PatientQueriesPage = () => {
                                   <audio 
                                     controls 
                                     className="w-full"
-                                    src={`https://alzheimeric-webapp.onrender.com/api/submit/audio/${a.audioFile}`}
+                                    src={`${API_URL}/api/submit/audio/${encodeURIComponent(a.audioFile)}`}
                                   >
                                     Your browser does not support the audio element.
                                   </audio>
@@ -499,6 +484,11 @@ const PatientQueriesPage = () => {
 const PatientRow = ({ query, index, onViewResponses, onToggleComplete }) => {
   const [expanded, setExpanded] = useState(false);
 
+  // The form stores these answers as lowercase "yes" / "no"
+  const hasSurgery = query.previousSurgery?.toLowerCase() === 'yes';
+  const hasPrescription = query.medicalPrescription?.toLowerCase() === 'yes';
+  const hasChronicDisease = query.chronicDisease?.toLowerCase() === 'yes';
+
   return (
     <>
       <tr className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-indigo-50 transition-colors`}>
@@ -577,7 +567,7 @@ const PatientRow = ({ query, index, onViewResponses, onToggleComplete }) => {
             <div className="flex items-center space-x-2">
               <Activity className="w-4 h-4 text-blue-600" />
               <span className="text-sm font-medium">
-                Surgery: <span className={query.previousSurgery === 'Yes' ? 'text-orange-600' : 'text-green-600'}>
+                Surgery: <span className={`capitalize ${hasSurgery ? 'text-orange-600' : 'text-green-600'}`}>
                   {query.previousSurgery || 'N/A'}
                 </span>
               </span>
@@ -585,7 +575,7 @@ const PatientRow = ({ query, index, onViewResponses, onToggleComplete }) => {
             <div className="flex items-center space-x-2">
               <Pill className="w-4 h-4 text-purple-600" />
               <span className="text-sm font-medium">
-                Prescription: <span className={query.medicalPrescription === 'Yes' ? 'text-orange-600' : 'text-green-600'}>
+                Prescription: <span className={`capitalize ${hasPrescription ? 'text-orange-600' : 'text-green-600'}`}>
                   {query.medicalPrescription || 'N/A'}
                 </span>
               </span>
@@ -593,12 +583,12 @@ const PatientRow = ({ query, index, onViewResponses, onToggleComplete }) => {
             <div className="flex items-center space-x-2">
               <AlertCircle className="w-4 h-4 text-red-600" />
               <span className="text-sm font-medium">
-                Chronic: <span className={query.chronicDisease === 'Yes' ? 'text-red-600' : 'text-green-600'}>
+                Chronic: <span className={`capitalize ${hasChronicDisease ? 'text-red-600' : 'text-green-600'}`}>
                   {query.chronicDisease || 'N/A'}
                 </span>
               </span>
             </div>
-            {(query.previousSurgery === 'Yes' || query.medicalPrescription === 'Yes' || query.chronicDisease === 'Yes') && (
+            {(hasSurgery || hasPrescription || hasChronicDisease) && (
               <button
                 onClick={() => setExpanded(!expanded)}
                 className="text-xs text-indigo-600 hover:text-indigo-800 flex items-center space-x-1 mt-2"

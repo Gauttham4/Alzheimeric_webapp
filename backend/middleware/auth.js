@@ -1,6 +1,6 @@
 const jwt = require("jsonwebtoken");
 
-module.exports = function (req, res, next) {
+const auth = function (req, res, next) {
   const token = req.header("x-auth-token");
 
   if (!token) {
@@ -15,3 +15,13 @@ module.exports = function (req, res, next) {
     res.status(401).json({ msg: "Token is not valid" });
   }
 };
+
+// Use after `auth` to limit a route to certain roles, e.g. requireRole("doctor")
+auth.requireRole = (...roles) => (req, res, next) => {
+  if (!req.user || !roles.includes(req.user.role)) {
+    return res.status(403).json({ msg: "You do not have access to this resource" });
+  }
+  next();
+};
+
+module.exports = auth;

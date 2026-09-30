@@ -1,7 +1,51 @@
 import React, { useState, useEffect } from "react";
-import axios from "axios";
 import { useNavigate } from "react-router-dom";
-import { User, Calendar, Briefcase, MapPin, Phone, Stethoscope, FileText, Activity, AlertCircle } from "lucide-react";
+import { User, Calendar, Briefcase, MapPin, Phone, Stethoscope, FileText, Activity, AlertCircle, ArrowLeft } from "lucide-react";
+import api, { getErrorMessage } from "../api";
+import { getSession } from "../session";
+
+// These live outside the form component on purpose: defining them inside would
+// recreate them on every keystroke and the inputs would lose focus while typing.
+const InputField = ({ icon: Icon, label, ...props }) => (
+  <div>
+    <label htmlFor={props.id} className="block text-sm font-semibold text-gray-700 mb-2">
+      {label}
+    </label>
+    <div className="relative">
+      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+        <Icon className="h-5 w-5 text-gray-400" />
+      </div>
+      <input
+        {...props}
+        className="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition duration-150 ease-in-out"
+      />
+    </div>
+  </div>
+);
+
+const SelectField = ({ icon: Icon, label, children, ...props }) => (
+  <div>
+    <label htmlFor={props.id} className="block text-sm font-semibold text-gray-700 mb-2">
+      {label}
+    </label>
+    <div className="relative">
+      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+        <Icon className="h-5 w-5 text-gray-400" />
+      </div>
+      <select
+        {...props}
+        className="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition duration-150 ease-in-out appearance-none bg-white"
+      >
+        {children}
+      </select>
+      <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
+        <svg className="h-5 w-5 text-gray-400" viewBox="0 0 20 20" fill="currentColor">
+          <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" />
+        </svg>
+      </div>
+    </div>
+  </div>
+);
 
 const PatientQueryForm = () => {
   const [formData, setFormData] = useState({
@@ -17,8 +61,7 @@ const PatientQueryForm = () => {
     chronicDisease: "",
     previousSurgeryDetails: "",
     medicalPrescriptionDetails: "",
-    chronicDiseaseDetails: "",
-    user: ""
+    chronicDiseaseDetails: ""
   });
 
   const {
@@ -34,94 +77,115 @@ const PatientQueryForm = () => {
     chronicDisease,
     previousSurgeryDetails,
     medicalPrescriptionDetails,
-    chronicDiseaseDetails,
-    user
+    chronicDiseaseDetails
   } = formData;
 
-  const [showPreviousSurgeryDetails, setShowPreviousSurgeryDetails] = useState(false);
-  const [showMedicalPrescriptionDetails, setShowMedicalPrescriptionDetails] = useState(false);
-  const [showChronicDiseaseDetails, setShowChronicDiseaseDetails] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUpdate, setIsUpdate] = useState(false);
+  const [error, setError] = useState("");
+
+  const showPreviousSurgeryDetails = previousSurgery === "yes";
+  const showMedicalPrescriptionDetails = medicalPrescription === "yes";
+  const showChronicDiseaseDetails = chronicDisease === "yes";
 
   const navigate = useNavigate();
 
+  // Load details the patient has already submitted so they can review and update them
   useEffect(() => {
-    const storedUserId = localStorage.getItem("userId");
-    if (storedUserId) {
-      setFormData((prevData) => ({ ...prevData, user: storedUserId }));
-    }
+    const loadExisting = async () => {
+      const session = getSession();
+      if (!session) {
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const res = await api.get(`/patientquery/user/${session.userId}`);
+        const saved = res.data.data;
+        if (saved) {
+          setIsUpdate(true);
+          setFormData((prevData) => {
+            const next = { ...prevData };
+            Object.keys(prevData).forEach((key) => {
+              if (saved[key] !== undefined && saved[key] !== null) {
+                next[key] = key === "dateOfBirth" ? String(saved[key]).slice(0, 10) : String(saved[key]);
+              }
+            });
+            return next;
+          });
+        }
+      } catch (err) {
+        // The form still works without the saved details, so just start from a blank one
+        console.error(err.response?.data || err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadExisting();
   }, []);
 
-  const onChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
-
-  const onDropdownChange = (e) => {
-    const { name, value } = e.target;
-    setFormData({ ...formData, [name]: value });
-
-    if (name === "previousSurgery") {
-      setShowPreviousSurgeryDetails(value === "yes");
-    } else if (name === "medicalPrescription") {
-      setShowMedicalPrescriptionDetails(value === "yes");
-    } else if (name === "chronicDisease") {
-      setShowChronicDiseaseDetails(value === "yes");
-    }
+  const onChange = (e) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+    setError("");
   };
+
+  const onDropdownChange = onChange;
 
   const onSubmit = async (e) => {
     e.preventDefault();
+
+    if (!/^[0-9]{10}$/.test(mobileNo.trim())) {
+      setError("Mobile number must be exactly 10 digits.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    setIsSubmitting(true);
+    setError("");
+
     try {
-      await axios.post("https://alzheimeric-webapp.onrender.com/api/patientquery", formData);
-      alert("Patient query submitted successfully");
-      navigate("/dashboard");
+      await api.post("/patientquery", {
+        ...formData,
+        mobileNo: mobileNo.trim(),
+        // Details only apply when the matching question is answered "yes"
+        previousSurgeryDetails: showPreviousSurgeryDetails ? previousSurgeryDetails : "",
+        medicalPrescriptionDetails: showMedicalPrescriptionDetails ? medicalPrescriptionDetails : "",
+        chronicDiseaseDetails: showChronicDiseaseDetails ? chronicDiseaseDetails : ""
+      });
+      navigate("/dashboard", { state: { notice: "Your details have been saved. You can now take the quiz." } });
     } catch (err) {
-      console.error(err.response.data);
-      alert("Failed to submit the patient query. Please try again.");
+      console.error(err.response?.data || err.message);
+      setError(getErrorMessage(err, "Failed to submit your details. Please try again."));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const InputField = ({ icon: Icon, label, ...props }) => (
-    <div>
-      <label htmlFor={props.id} className="block text-sm font-semibold text-gray-700 mb-2">
-        {label}
-      </label>
-      <div className="relative">
-        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-          <Icon className="h-5 w-5 text-gray-400" />
-        </div>
-        <input
-          {...props}
-          className="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition duration-150 ease-in-out"
-        />
-      </div>
-    </div>
-  );
-
-  const SelectField = ({ icon: Icon, label, children, ...props }) => (
-    <div>
-      <label htmlFor={props.id} className="block text-sm font-semibold text-gray-700 mb-2">
-        {label}
-      </label>
-      <div className="relative">
-        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-          <Icon className="h-5 w-5 text-gray-400" />
-        </div>
-        <select
-          {...props}
-          className="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition duration-150 ease-in-out appearance-none bg-white"
-        >
-          {children}
-        </select>
-        <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
-          <svg className="h-5 w-5 text-gray-400" viewBox="0 0 20 20" fill="currentColor">
-            <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" />
-          </svg>
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-blue-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600 mx-auto mb-4"></div>
+          <p className="text-lg text-gray-600">Loading your details...</p>
         </div>
       </div>
-    </div>
-  );
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-blue-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto">
+        <button
+          type="button"
+          onClick={() => navigate("/dashboard")}
+          className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-blue-600 transition-colors"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to dashboard
+        </button>
         <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
           {/* Header */}
           <div className="bg-gradient-to-r from-blue-600 to-blue-700 px-8 py-6">
@@ -131,13 +195,22 @@ const PatientQueryForm = () => {
               </div>
               <div>
                 <h2 className="text-3xl font-bold text-white">Patient Query Form</h2>
-                <p className="text-blue-100 mt-1">Please fill in your medical information</p>
+                <p className="text-blue-100 mt-1">
+                  {isUpdate ? "Review and update your medical information" : "Please fill in your medical information"}
+                </p>
               </div>
             </div>
           </div>
 
           {/* Form */}
           <form onSubmit={onSubmit} className="px-8 py-8">
+            {error && (
+              <div role="alert" className="mb-6 flex items-start gap-3 bg-red-50 border border-red-200 rounded-lg p-4">
+                <AlertCircle className="h-5 w-5 text-red-500 flex-shrink-0 mt-0.5" />
+                <p className="text-sm font-medium text-red-800">{error}</p>
+              </div>
+            )}
+
             {/* Personal Information Section */}
             <div className="mb-8">
               <h3 className="text-lg font-bold text-gray-800 mb-4 flex items-center">
@@ -178,6 +251,8 @@ const PatientQueryForm = () => {
                   id="age"
                   name="age"
                   type="number"
+                  min="0"
+                  max="150"
                   value={age}
                   onChange={onChange}
                   placeholder="Enter your age"
@@ -212,10 +287,12 @@ const PatientQueryForm = () => {
                   label="Mobile Number"
                   id="mobileNo"
                   name="mobileNo"
-                  type="text"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={mobileNo}
                   onChange={onChange}
-                  placeholder="Enter your mobile number"
+                  placeholder="10-digit mobile number"
                   required
                 />
               </div>
@@ -360,9 +437,14 @@ const PatientQueryForm = () => {
             <div className="mt-8">
               <button
                 type="submit"
-                className="w-full bg-gradient-to-r from-blue-600 to-blue-700 text-white py-4 px-6 rounded-lg font-semibold text-lg shadow-lg hover:from-blue-700 hover:to-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 transform transition duration-150 ease-in-out hover:scale-[1.02] active:scale-[0.98]"
+                disabled={isSubmitting}
+                className="w-full bg-gradient-to-r from-blue-600 to-blue-700 text-white py-4 px-6 rounded-lg font-semibold text-lg shadow-lg hover:from-blue-700 hover:to-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 transform transition duration-150 ease-in-out hover:scale-[1.02] active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed disabled:transform-none"
               >
-                Submit Patient Information
+                {isSubmitting
+                  ? "Saving..."
+                  : isUpdate
+                  ? "Update Patient Information"
+                  : "Submit Patient Information"}
               </button>
             </div>
           </form>
